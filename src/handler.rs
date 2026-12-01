@@ -1,5 +1,6 @@
 use crate::app::{App, NoticeId, Popup, Session};
 use crate::matrix::emoji::format_emojis;
+use crate::matrix::threads::Thread;
 use crate::selection::{self, Action};
 use crate::spawn::pasted_file_paths;
 use crate::widgets::EventResult;
@@ -10,6 +11,7 @@ use crate::widgets::progress::Progress;
 use crate::widgets::qr::Qr;
 use crate::widgets::rooms::{Rooms, sort_rooms};
 use crate::widgets::signin::Signin;
+use crate::widgets::threads::Threads;
 use crate::widgets::upload::Upload;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 use image::DynamicImage;
@@ -67,6 +69,8 @@ pub enum MatuiEvent {
     RoomsChanged,
     RoomSelected(Room),
     ThreadSelected(Room, OwnedEventId),
+    /// A room's threads, for the thread list.
+    Threads(Room, Vec<Thread>),
     Search(String),
     SyncComplete,
     /// An event from sync, for notifications, and whether the account's push
@@ -253,6 +257,15 @@ pub fn handle_app_event(event: MatuiEvent, app: &mut App) {
         MatuiEvent::RoomsChanged => app.refresh_rooms(),
         MatuiEvent::RoomSelected(room) => app.select_room(room),
         MatuiEvent::ThreadSelected(room, root) => app.select_thread(room, root),
+        MatuiEvent::Threads(room, threads) => {
+            // unless the room was left while they loaded
+            if app
+                .current_room()
+                .is_some_and(|r| r.room_id() == room.room_id())
+            {
+                app.open_popup(Popup::Threads(Threads::new(threads)));
+            }
+        }
         MatuiEvent::Search(search_term) => {
             // only the chat being looked at searches
             if let Some(c) = app.focused_mut() {
@@ -264,7 +277,7 @@ pub fn handle_app_event(event: MatuiEvent, app: &mut App) {
             // someone picks one
             let rooms = Rooms::new(app.matrix.clone(), None);
 
-            if app.popup.is_none() && !rooms.room.is_empty() {
+            if app.popup.is_none() && !rooms.entries.is_empty() {
                 app.open_popup(Popup::Rooms(rooms));
             }
         }

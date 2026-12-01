@@ -121,6 +121,7 @@ fn key_rows() -> Vec<Row<'static>> {
         ]),
         Row::new(vec!["r", "React to the selected message."]),
         Row::new(vec!["R", "Reply to the selected message."]),
+        Row::new(vec!["t", "Show the room's threads, latest activity first."]),
         Row::new(vec![
             "T",
             "Start (or open) a thread on the selected message.",

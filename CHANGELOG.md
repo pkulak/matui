@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- List the room's threads with `t`, latest activity first, and open one with Enter. Thread replies don't show in the room's timeline, so this is where to find them. The list doesn't update while it's open.
+
 ## [2.0.0] - 2026-11-23
 
 - Show reactions as just the emoji, without its name, and put emojis from the same people on one line, such as "👀 ✅ Barnaby".

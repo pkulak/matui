@@ -10,12 +10,14 @@ pub mod help;
 pub mod homeserver;
 pub mod oauth;
 pub mod password;
+pub mod picker;
 pub mod progress;
 pub mod qr;
 pub mod recover;
 pub mod rooms;
 pub mod search;
 pub mod signin;
+pub mod threads;
 pub mod upload;
 
 pub mod button;

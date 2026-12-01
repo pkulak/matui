@@ -112,6 +112,7 @@ then typing the command name (without the colon) into the prompt.
 | c      | Edit the selected message in the external editor.      |
 | r      | React to the selected message.                         |
 | R      | Reply to the selected message.                         |
+| t      | Show the room's threads, latest activity first.        |
 | T      | Start (or open) a thread on the selected message.      |
 | :verify | Verify this client with your passphrase.              |
 | :qr     | Let another device log in by scanning a QR code.      |
@@ -151,6 +152,9 @@ A message that starts a thread shows a gray "N replies" line.
 Hit Enter on that message to open the thread in its own view, and Esc to
 go right back to where you were in the room. Messages composed while
 viewing a thread are sent to the thread.
+
+Replies in a thread don't show in the room's timeline. To find them, hit t
+for a list of the room's threads.
 
 To start a new thread, hit T on any message: it opens an empty thread
 view, and your first message there creates the thread.

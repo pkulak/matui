@@ -23,6 +23,7 @@ use crate::widgets::recover::Recover;
 use crate::widgets::rooms::Rooms;
 use crate::widgets::search::Search;
 use crate::widgets::signin::Signin;
+use crate::widgets::threads::Threads;
 use crate::widgets::upload::Upload;
 use ratatui::Frame;
 
@@ -229,7 +230,7 @@ impl App {
         if self.popup.is_none() && self.view.is_none() {
             let rooms = Rooms::new(self.matrix.clone(), None);
 
-            if !rooms.room.is_empty() {
+            if !rooms.entries.is_empty() {
                 self.popup = Some(Popup::Rooms(rooms));
             }
         }
@@ -317,6 +318,7 @@ pub enum Popup {
     Recover(Recover),
     Rooms(Rooms),
     Search(Search),
+    Threads(Threads),
     Upload(Upload),
     Help(Help),
 }
@@ -343,6 +345,7 @@ impl Popup {
             Popup::Recover(w) => w.key_event(event),
             Popup::Rooms(w) => w.key_event(event),
             Popup::Search(w) => w.key_event(event),
+            Popup::Threads(w) => w.key_event(event),
             Popup::Help(w) => w.key_event(event),
             Popup::Upload(w) => w.key_event(event),
         }
@@ -357,6 +360,7 @@ impl Popup {
             Popup::Recover(w) => w.mouse_event(event),
             Popup::Rooms(w) => w.mouse_event(event),
             Popup::Search(w) => w.mouse_event(event),
+            Popup::Threads(w) => w.mouse_event(event),
             Popup::Upload(w) => w.mouse_event(event),
             Popup::Confirm(_) | Popup::Error(_) | Popup::Progress(_) | Popup::Help(_) => {}
         }
@@ -371,6 +375,7 @@ impl Popup {
             Popup::Recover(w) => w.paste_event(value),
             Popup::Rooms(w) => w.paste_event(value),
             Popup::Search(w) => w.paste_event(value),
+            Popup::Threads(w) => w.paste_event(value),
             Popup::Upload(w) => w.paste_event(value),
             Popup::Confirm(_) | Popup::Error(_) | Popup::Progress(_) | Popup::Help(_) => {
                 EventResult::Ignored
@@ -399,6 +404,7 @@ impl Popup {
             Popup::Recover(w) => frame.render_widget(w.widget(), frame.area()),
             Popup::Rooms(w) => frame.render_widget(w.widget(), frame.area()),
             Popup::Search(w) => frame.render_widget(w.widget(), frame.area()),
+            Popup::Threads(w) => frame.render_widget(w.widget(), frame.area()),
             Popup::Help(w) => frame.render_widget(w.widget(), frame.area()),
             Popup::Upload(w) => frame.render_widget(w.widget(), frame.area()),
         }
@@ -412,8 +418,9 @@ pub(crate) mod tests {
     use crossterm::event::{KeyCode, KeyModifiers};
     use matrix_sdk::Client;
     use matrix_sdk::ruma::exports::serde_json::json;
-    use matrix_sdk::ruma::{RoomId, event_id, room_id};
+    use matrix_sdk::ruma::{EventId, RoomId, event_id, room_id, user_id};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use matrix_sdk_test::event_factory::EventFactory;
     use matrix_sdk_test::{InvitedRoomBuilder, JoinedRoomBuilder};
 
     use super::*;
@@ -475,7 +482,7 @@ pub(crate) mod tests {
             panic!("the room switcher isn't open");
         };
 
-        rooms.room[rooms.list_state.get().selected().unwrap()]
+        rooms.entries[rooms.list_state.get().selected().unwrap()]
             .room_id()
             .as_str()
     }
@@ -682,6 +689,7 @@ pub(crate) mod tests {
                 Some(Popup::Command(w)) => w.key_event(&key),
                 Some(Popup::Confirm(w)) => w.key_event(&key),
                 Some(Popup::Rooms(w)) => w.key_event(&key),
+                Some(Popup::Threads(w)) => w.key_event(&key),
                 _ => panic!("no popup to press keys in"),
             };
 
@@ -1114,5 +1122,164 @@ pub(crate) mod tests {
         assert!(!app.running);
         let room = app.current_room().unwrap();
         assert_eq!(room.load_composer_draft(None).await.unwrap(), None);
+    }
+
+    /// Two threads, the older one with a two-line root, and one whose root
+    /// can't be decrypted.
+    async fn mock_threads(server: &MatrixMockServer) {
+        let f = EventFactory::new()
+            .room(room_id!("!room:localhost"))
+            .sender(user_id!("@alice:localhost"));
+
+        let thread = |root: &str, body: &str, ts: u64, reply: &str, reply_ts: u64| {
+            let root = EventId::parse(root).unwrap();
+            let latest = f
+                .text_msg(reply)
+                .sender(user_id!("@bob:localhost"))
+                .in_thread(&root, &root)
+                .server_ts(reply_ts)
+                .into_raw();
+
+            f.text_msg(body)
+                .event_id(&root)
+                .server_ts(ts)
+                .with_bundled_thread_summary(latest, 1, false)
+                .into_raw_timeline()
+        };
+
+        let hidden = f
+            .encrypted("ciphertext", "key", "DEVICE", "session")
+            .event_id(event_id!("$hidden:localhost"))
+            .server_ts(500)
+            .into_raw_timeline();
+
+        server
+            .mock_room_threads()
+            .ok(
+                vec![
+                    thread(
+                        "$lunch:localhost",
+                        "Lunch on Friday\nat noon",
+                        1000,
+                        "I'm in",
+                        2000,
+                    ),
+                    hidden,
+                    thread("$kernel:localhost", "New kernel?", 1500, "works here", 3000),
+                ],
+                None,
+            )
+            .mount()
+            .await;
+    }
+
+    /// Press t in the open chat, and handle what comes back until its
+    /// progress popup is withdrawn.
+    fn list_threads(app: &mut App, events: &Receiver<Event>) {
+        send_key(app, KeyEvent::from(KeyCode::Char('t')));
+
+        tokio::task::block_in_place(|| {
+            let mut progress = None;
+
+            loop {
+                let Event::Matui(event) = events.recv_timeout(Duration::from_secs(5)).unwrap()
+                else {
+                    continue;
+                };
+
+                let done = match &event {
+                    MatuiEvent::ProgressStarted(id, ..) => {
+                        progress = Some(*id);
+                        false
+                    }
+                    MatuiEvent::Withdraw(id) => progress == Some(*id),
+                    _ => false,
+                };
+
+                handle_app_event(event, app);
+
+                if done {
+                    return;
+                }
+            }
+        });
+    }
+
+    /// The thread list's rows, each as its title and preview.
+    fn thread_rows(app: &App) -> Vec<(Option<String>, Option<String>)> {
+        let Some(Popup::Threads(threads)) = &app.popup else {
+            panic!("the thread list isn't open");
+        };
+
+        threads
+            .shown()
+            .into_iter()
+            .map(|t| (t.title.clone(), t.last_message.clone()))
+            .collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn t_lists_threads_newest_reply_first() {
+        let (server, _client, mut app, room, events) = app_with_room().await;
+        mock_threads(&server).await;
+        tokio::task::block_in_place(|| app.select_room(room));
+
+        list_threads(&mut app, &events);
+
+        assert_eq!(
+            thread_rows(&app),
+            vec![
+                (Some("New kernel?".into()), Some("works here".into())),
+                (Some("Lunch on Friday".into()), Some("I'm in".into())),
+                (None, None),
+            ]
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_thread_list_searches_roots_and_opens_one() {
+        let (server, _client, mut app, room, events) = app_with_room().await;
+        mock_threads(&server).await;
+        tokio::task::block_in_place(|| app.select_room(room));
+        list_threads(&mut app, &events);
+
+        // the reply's text doesn't match, but the root's does
+        type_keys(&mut app, "works");
+        assert!(thread_rows(&app).is_empty());
+
+        press(&mut app, &[KeyCode::Backspace; 5]);
+        type_keys(&mut app, "LUNCH");
+        assert_eq!(thread_rows(&app).len(), 1);
+
+        tokio::task::block_in_place(|| press(&mut app, &[KeyCode::Enter]));
+
+        assert!(app.popup.is_none());
+        let view = app.view.as_ref().unwrap();
+        let root = view.thread.as_ref().and_then(Chat::thread_root);
+        assert_eq!(root, Some(event_id!("$lunch:localhost")));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_open_thread_lists_last() {
+        let (server, _client, mut app, room, events) = app_with_room().await;
+        mock_threads(&server).await;
+        let root = event_id!("$kernel:localhost");
+        tokio::task::block_in_place(|| app.select_thread(room, root.to_owned()));
+
+        list_threads(&mut app, &events);
+
+        let rows = thread_rows(&app);
+        assert_eq!(rows.last().unwrap().0.as_deref(), Some("New kernel?"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_room_without_threads_says_so() {
+        let (server, _client, mut app, room, events) = app_with_room().await;
+        server.mock_room_threads().ok(vec![], None).mount().await;
+        tokio::task::block_in_place(|| app.select_room(room));
+
+        list_threads(&mut app, &events);
+
+        assert!(matches!(app.popup, Some(Popup::Error(_))));
     }
 }

@@ -425,6 +425,11 @@ impl Chat {
                     bail!("Couldn't read from editor.")
                 }
             }
+            KeyCode::Char('t') => {
+                let current = self.thread_root.clone();
+                self.matrix.list_threads(self.room(), current);
+                Ok(consumed!())
+            }
             KeyCode::Char('T') => {
                 // threads don't nest
                 if self.thread_root.is_some() {

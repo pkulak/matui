@@ -219,7 +219,18 @@ async fn preview(room: &Room, latest: &LatestEventValue) -> Option<(String, Stri
     let event = Matrix::get_room_message_event(room, event)?;
     let og = event.as_original()?;
 
-    let body = match &og.content.msgtype {
+    let body = describe(&og.content.msgtype);
+    let sender = match room.get_member_no_sync(&og.sender).await {
+        Ok(Some(member)) => member.name().to_string(),
+        _ => og.sender.to_string(),
+    };
+
+    Some((sender, body))
+}
+
+/// A message's text, or what it is when it has none, for previews.
+pub fn describe(msgtype: &MessageType) -> String {
+    match msgtype {
         MessageType::Text(content) => content.body.clone(),
         MessageType::Emote(content) => content.body.clone(),
         MessageType::Notice(content) => content.body.clone(),
@@ -227,14 +238,7 @@ async fn preview(room: &Room, latest: &LatestEventValue) -> Option<(String, Stri
         MessageType::Video(_) => "sent a video".to_string(),
         MessageType::Location(_) => "shared a location".to_string(),
         _ => "new activity".to_string(),
-    };
-
-    let sender = match room.get_member_no_sync(&og.sender).await {
-        Ok(Some(member)) => member.name().to_string(),
-        _ => og.sender.to_string(),
-    };
-
-    Some((sender, body))
+    }
 }
 
 #[cfg(test)]

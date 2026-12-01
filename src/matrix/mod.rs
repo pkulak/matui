@@ -8,6 +8,7 @@ pub mod roomcache;
 mod rooms;
 mod session;
 mod sync;
+pub mod threads;
 mod timeline;
 pub mod username;
 mod verification;
