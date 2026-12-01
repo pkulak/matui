@@ -3,7 +3,7 @@ use matrix_sdk::ruma::api::client::room::get_room_event;
 use matrix_sdk::ruma::events::room::message::Relation;
 use matrix_sdk::ruma::events::{AnyMessageLikeEvent, MessageLikeEvent};
 use matrix_sdk::ruma::exports::serde_json::Value;
-use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, UserId};
+use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, MxcUri, UserId};
 use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, events::AnyTimelineEvent};
 use std::fs::OpenOptions;
 use std::sync::Arc;
@@ -250,12 +250,16 @@ impl Notify {
         Ok(())
     }
 
-    fn get_cache_path(key: &str) -> PathBuf {
-        let mut path = dirs::cache_dir().expect("no cache directory");
+    // Avatars are cached by their MXC URI, so a changed avatar gets a new
+    // file. The runtime directory is cleared on logout, which cleans up the
+    // old ones. Validating the URI keeps it from escaping the directory.
+    fn get_cache_path(uri: &MxcUri) -> Option<PathBuf> {
+        let (server, media) = uri.parts().ok()?;
+        let mut path = dirs::runtime_dir().unwrap_or_else(std::env::temp_dir);
         path.push("matui");
         fs::create_dir_all(&path).unwrap();
-        path.push(key);
-        path
+        path.push(format!("{server}_{media}"));
+        Some(path)
     }
 
     fn write_image_to_file(img: Vec<u8>, path: &PathBuf) -> anyhow::Result<()> {
@@ -274,7 +278,7 @@ impl Notify {
     }
 
     async fn get_room_image(room: &Room) -> Option<PathBuf> {
-        let path = Notify::get_cache_path(room.room_id().as_str());
+        let path = Notify::get_cache_path(&room.avatar_url()?)?;
 
         if path.exists() {
             return Some(path);
@@ -294,7 +298,7 @@ impl Notify {
     }
 
     async fn get_user_image(user: &RoomMember) -> Option<PathBuf> {
-        let path = Notify::get_cache_path(user.user_id().as_str());
+        let path = Notify::get_cache_path(user.avatar_url()?)?;
 
         if path.exists() {
             return Some(path);
