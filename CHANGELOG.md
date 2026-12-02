@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.1.0] - 2026-12-02
 
 - List the room's threads with `t`, latest activity first, and open one with Enter. Thread replies don't show in the room's timeline, so this is where to find them. The list doesn't update while it's open.
 
