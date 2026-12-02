@@ -249,8 +249,7 @@ The config file is hot reloaded and can generally be found at
 # Windows/Mac Support
 
 There's nothing explicitly preventing this, but it's untested and Linux is
-currently assumed. There's a mac bundle in the release, but that's just so
-I know it compiles. It's totally untested at the moment.
+currently assumed.
 
 # See Also
 
