@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local, Months, NaiveDate, TimeDelta, TimeZone};
 use log::error;
-use matrix_sdk::room::Room;
+use matrix_sdk::room::{Room, RoomMember};
 use matrix_sdk::ruma::events::room::message::MessageType::Emote;
-use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, OwnedEventId};
+use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, OwnedEventId, UserId};
 use matrix_sdk::{EncryptionState, RoomMemberships};
 use matrix_sdk_ui::Timeline;
 use matrix_sdk_ui::timeline::{MsgLikeKind, RoomExt, TimelineFocus};
@@ -14,6 +14,7 @@ use matrix_sdk_ui::timeline::{MsgLikeKind, RoomExt, TimelineFocus};
 use super::timeline::lost_connection;
 use super::{Matrix, Notice};
 use crate::handler::MatuiEvent;
+use crate::matrix::username::Username;
 use crate::spawn::save_text;
 use crate::widgets::message::{Message, local_time};
 
@@ -160,9 +161,31 @@ async fn load(
         .filter(|message| message.event_id().is_some())
         .collect();
 
-    messages.iter_mut().for_each(|m| m.update_senders(&members));
+    name_senders(&mut messages, &members);
 
     Ok(transcript(name, &messages, since, Local::now()))
+}
+
+/// Give senders, and the people who reacted, their names in the room.
+/// Looked up in a map, since a whole room can have many messages and many
+/// members, too many to match each against each.
+fn name_senders(messages: &mut [Message], members: &[RoomMember]) {
+    let names: HashMap<&UserId, &str> = members
+        .iter()
+        .filter_map(|m| Some((m.user_id(), m.display_name()?)))
+        .collect();
+
+    let name = |user: &mut Username| {
+        user.display_name = names.get(&*user.id).map(|name| name.to_string());
+    };
+
+    for message in messages {
+        name(&mut message.sender);
+
+        for reaction in &mut message.reactions {
+            reaction.senders.iter_mut().for_each(name);
+        }
+    }
 }
 
 /// Page back until the timeline has an event from before the cutoff, or
@@ -383,10 +406,11 @@ mod tests {
     use crate::widgets::message::tests::message as test_message;
     use crate::widgets::message::tests::{reply_event, text_event, thread_event};
     use matrix_sdk::ruma::exports::serde_json::{Value, json};
-    use matrix_sdk::ruma::room_id;
     use matrix_sdk::ruma::serde::Raw;
+    use matrix_sdk::ruma::{room_id, user_id};
     use matrix_sdk::test_utils::mocks::RoomMessagesResponseTemplate;
     use matrix_sdk_test::JoinedRoomBuilder;
+    use matrix_sdk_test::event_factory::EventFactory;
     use std::sync::mpsc::channel;
     use tokio::runtime::Handle;
 
@@ -589,7 +613,14 @@ mod tests {
     #[tokio::test]
     async fn downloads_page_back_only_as_far_as_asked() {
         let (server, client, room) = joined().await;
-        server.mock_get_members().ok(Vec::new()).mount().await;
+        let alice = user_id!("@alice:example.org");
+        let member = EventFactory::new()
+            .room(room_id!("!room:example.org"))
+            .sender(alice)
+            .member(alice)
+            .display_name("Alice")
+            .into_raw();
+        server.mock_get_members().ok(vec![member]).mount().await;
 
         let pages = [
             (
@@ -649,9 +680,9 @@ mod tests {
         assert_eq!(
             body(&text),
             format!(
-                "[{}] @alice:example.org: two\n\
-                 \x20 ↳ [{}] @alice:example.org: in the thread\n\
-                 [{}] @alice:example.org: three\n",
+                "[{}] Alice: two\n\
+                 \x20 ↳ [{}] Alice: in the thread\n\
+                 [{}] Alice: three\n",
                 at(2_000_000),
                 at(4_000_000),
                 at(3_000_000)
