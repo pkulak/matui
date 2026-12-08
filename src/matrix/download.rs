@@ -304,7 +304,7 @@ fn write_message(
     let indent = " ".repeat(prefix.chars().count() + 4);
     let sent = local_time(message.sent).format("%Y-%m-%d %H:%M");
 
-    let mut body = message.display();
+    let body = message.display();
 
     // the SDK has a thread's messages reply to the root, which goes
     // without saying under it
@@ -314,14 +314,10 @@ fn write_message(
         .filter(|id| Some(*id) != message.thread_root.as_ref());
 
     let reply_to = match in_reply_to {
-        Some(id) => {
-            body = Message::remove_reply_header(body);
-
-            match by_id.get(id) {
-                Some(target) => format!(", replying to {} ({})", target.sender, quote(target)),
-                None => ", replying to an earlier message".to_string(),
-            }
-        }
+        Some(id) => match by_id.get(id) {
+            Some(target) => format!(", replying to {} ({})", target.sender, quote(target)),
+            None => ", replying to an earlier message".to_string(),
+        },
         None => String::new(),
     };
 
@@ -369,12 +365,7 @@ fn write_message(
 fn quote(message: &Message) -> String {
     const LENGTH: usize = 50;
 
-    let body = match message.in_reply_to {
-        Some(_) => Message::remove_reply_header(message.display()),
-        None => message.display(),
-    };
-
-    let line = body.trim().lines().next().unwrap_or("");
+    let line = message.display().trim().lines().next().unwrap_or("");
 
     if line.chars().count() > LENGTH {
         let start: String = line.chars().take(LENGTH).collect();
@@ -517,27 +508,28 @@ mod tests {
     }
 
     #[test]
+    // the SDK takes out reply fallbacks, so quotes left in a reply are the
+    // sender's own
     fn transcripts_quote_what_replies_reply_to() {
         let messages = [
             message(text_event("$1", 1000, "a question")),
-            message(reply_event(
-                "$2",
-                2000,
-                "$1",
-                "> <@alice:example.org> a question\n\nan answer",
-            )),
-            message(reply_event("$3", 3000, "$0", "to something older")),
+            message(reply_event("$2", 2000, "$1", "> keep this line\nan answer")),
+            message(reply_event("$3", 3000, "$2", "thanks")),
+            message(reply_event("$4", 4000, "$0", "to something older")),
         ];
 
         assert_eq!(
             body(&transcript("Room", &messages, None, now())),
             format!(
                 "[{}] @alice:example.org: a question\n\
-                 [{}] @bob:example.org, replying to @alice:example.org (\"a question\"): an answer\n\
+                 [{}] @bob:example.org, replying to @alice:example.org (\"a question\"): > keep this line\n\
+                 \x20   an answer\n\
+                 [{}] @bob:example.org, replying to @bob:example.org (\"> keep this line\"): thanks\n\
                  [{}] @bob:example.org, replying to an earlier message: to something older\n",
                 at(1000),
                 at(2000),
-                at(3000)
+                at(3000),
+                at(4000)
             )
         );
     }

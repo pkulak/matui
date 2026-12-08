@@ -636,22 +636,6 @@ impl Message {
         }
     }
 
-    // try our best to remove the fomatting that Matrix adds to the top of
-    // message reply bodies
-    pub(crate) fn remove_reply_header(body: &str) -> &str {
-        let mut marker = 0;
-
-        for line in body.split('\n') {
-            if line.trim().is_empty() || line.starts_with("> ") {
-                marker += line.len() + 1;
-            } else {
-                break;
-            }
-        }
-
-        &body[std::cmp::min(marker, body.len())..body.len()]
-    }
-
     // Indent 2 chars.
     fn indent(lines: &mut [Vec<Span>], first: bool) {
         let first_pipe = if first { "╷" } else { "│" };
@@ -910,9 +894,8 @@ impl Message {
 
         // replies
         for (i, r) in self.replies.iter().enumerate() {
-            let reply = r.display();
-            let body = Message::remove_reply_header(reply);
-            let mut reply_lines = r.to_list_items_internal(body, width - 2, None, day, sidecar);
+            let mut reply_lines =
+                r.to_list_items_internal(r.display(), width - 2, None, day, sidecar);
             Message::indent(&mut reply_lines, i == 0);
             lines.append(&mut reply_lines);
         }
@@ -1222,23 +1205,5 @@ pub(crate) mod tests {
                 "😆 @bob:example.org",
             ]
         );
-    }
-
-    #[test]
-    fn remove_matrix_headers() {
-        let msg = Message::remove_reply_header("> this is a header\n\nAnd this is a message.");
-        assert_eq!(msg, "And this is a message.");
-
-        let msg = Message::remove_reply_header("> this is a header\n\n");
-        assert_eq!(msg, "");
-
-        let msg = Message::remove_reply_header("> this is a header\n");
-        assert_eq!(msg, "");
-
-        let msg = Message::remove_reply_header("> this is a header");
-        assert_eq!(msg, "");
-
-        let msg = Message::remove_reply_header("message");
-        assert_eq!(msg, "message");
     }
 }
