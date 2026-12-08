@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local, Months, NaiveDate, TimeDelta, TimeZone};
 use log::error;
-use matrix_sdk::RoomMemberships;
 use matrix_sdk::room::Room;
 use matrix_sdk::ruma::events::room::message::MessageType::Emote;
 use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, OwnedEventId};
+use matrix_sdk::{EncryptionState, RoomMemberships};
 use matrix_sdk_ui::Timeline;
 use matrix_sdk_ui::timeline::{MsgLikeKind, RoomExt, TimelineFocus};
 
@@ -123,6 +123,20 @@ async fn load(
     since: Option<DateTime<Local>>,
     progress: &Notice,
 ) -> anyhow::Result<String> {
+    // every key the backup has for the room, in one request, so the pages
+    // decrypt as they come; left to the SDK, it fetches a key at a time after
+    // each message fails, which can take longer than we wait
+    // a room whose state hasn't loaded may be encrypted too
+    if !matches!(room.encryption_state(), EncryptionState::NotEncrypted) {
+        matrix.update_progress(progress, "Fetching keys from backup.");
+
+        let backups = matrix.client().encryption().backups();
+
+        if let Err(err) = backups.download_room_keys_for_room(room.room_id()).await {
+            error!("could not fetch the room's keys from backup: {}", err);
+        }
+    }
+
     // threads' messages too, so they can go under their roots
     let focus = TimelineFocus::Live {
         hide_threaded_events: false,
