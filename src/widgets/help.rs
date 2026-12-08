@@ -187,6 +187,10 @@ fn command_rows() -> Vec<Row<'static>> {
             "Mute the room everywhere, or a thread until restart.",
         ]),
         Row::new(vec![":unmute", "Unmute the current room or thread."]),
+        Row::new(vec![
+            ":download",
+            "Save the room as text (since 12h, 30d, 2026-01-01).",
+        ]),
         Row::new(vec![":q", "Quit Matui."]),
         Row::new(vec![":logout", "Log out, remove this session, and quit."]),
         Row::new(vec!["?", "Back to key bindings."]),

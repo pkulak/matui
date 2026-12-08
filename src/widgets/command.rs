@@ -1,3 +1,4 @@
+use chrono::Local;
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
@@ -8,6 +9,7 @@ use matrix_sdk::ruma::{IdParseError, OwnedUserId, RoomOrAliasId, UserId};
 
 use crate::app::{App, Popup};
 use crate::matrix::Moderation;
+use crate::matrix::download::parse_since;
 use crate::settings::set_thread_muted;
 use crate::widgets::EventResult::{Consumed, Ignored};
 use crate::widgets::create::Create;
@@ -105,6 +107,18 @@ impl Command {
                             app.close_popup();
                         }))
                     }
+                    ("download", arg) => match parse_since(arg, Local::now()) {
+                        Ok(since) => Consumed(Box::new(move |app| {
+                            if let Some(room) = app.current_room() {
+                                app.matrix.download_room(room, since);
+                            }
+
+                            app.close_popup();
+                        })),
+                        Err(message) => Consumed(Box::new(move |app| {
+                            app.open_popup(Popup::Error(Error::new(message)))
+                        })),
+                    },
                     ("create", _) => Consumed(Box::new(|app| {
                         app.replace_popup(Popup::Create(Create::default()))
                     })),

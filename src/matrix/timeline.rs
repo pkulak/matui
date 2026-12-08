@@ -336,7 +336,7 @@ fn reason(error: &QueueWedgeError) -> String {
     }
 }
 
-fn lost_connection(err: &timeline::Error) -> bool {
+pub(super) fn lost_connection(err: &timeline::Error) -> bool {
     let timeline::Error::EventCacheError(EventCacheError::PaginationError(err)) = err else {
         return false;
     };

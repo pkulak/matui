@@ -638,7 +638,7 @@ impl Message {
 
     // try our best to remove the fomatting that Matrix adds to the top of
     // message reply bodies
-    fn remove_reply_header(body: &str) -> &str {
+    pub(crate) fn remove_reply_header(body: &str) -> &str {
         let mut marker = 0;
 
         for line in body.split('\n') {
@@ -1080,7 +1080,7 @@ pub(crate) mod tests {
         )
     }
 
-    fn message(mut event: Value) -> Message {
+    pub(crate) fn message(mut event: Value) -> Message {
         event["room_id"] = json!("!room:example.org");
         Message::try_from(&serde_json::from_value(event).unwrap()).unwrap()
     }

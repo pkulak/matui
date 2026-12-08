@@ -44,6 +44,8 @@ pub enum MatuiEvent {
     /// A picture for a room's chat, or `None` if it couldn't be loaded.
     Picture(OwnedRoomId, OwnedMxcUri, Option<DynamicImage>),
     ProgressStarted(NoticeId, String, u64),
+    /// New text for a progress popup, if it's still up.
+    ProgressUpdated(NoticeId, String),
     Withdraw(NoticeId),
     // The QrLogin events are for granting another device a login, with :qr.
     QrLoginAuth(String),
@@ -187,6 +189,7 @@ pub fn handle_app_event(event: MatuiEvent, app: &mut App) {
         MatuiEvent::ProgressStarted(id, msg, delay) => {
             app.show_notice(Popup::Progress(Progress::new(id, &msg, delay)))
         }
+        MatuiEvent::ProgressUpdated(id, msg) => app.update_progress(id, &msg),
         MatuiEvent::Withdraw(id) => app.withdraw(id),
         // each step of :qr replaces the one before, assuming it's showing.
         // A notice that showed instead, such as after Esc, is lost.

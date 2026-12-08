@@ -236,14 +236,37 @@ pub fn view_file(handle: MediaFileHandle) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+/// Save the downloaded attachment where the user picks, under its own name
+/// to start. `None` when they cancel.
 pub async fn save_file(
     handle: MediaFileHandle,
     file_name: &str,
 ) -> anyhow::Result<Option<PathBuf>> {
+    let Some(destination) = save_path("Save attachment", file_name).await? else {
+        return Ok(None);
+    };
+
+    tokio::fs::copy(handle.path(), &destination).await?;
+    Ok(Some(destination))
+}
+
+/// Save the text where the user picks, under this name to start. `None`
+/// when they cancel.
+pub async fn save_text(text: &str, file_name: &str) -> anyhow::Result<Option<PathBuf>> {
+    let Some(destination) = save_path("Save room", file_name).await? else {
+        return Ok(None);
+    };
+
+    tokio::fs::write(&destination, text).await?;
+    Ok(Some(destination))
+}
+
+/// Where the user wants to save a file, starting in their downloads.
+#[cfg(target_os = "linux")]
+async fn save_path(title: &str, file_name: &str) -> anyhow::Result<Option<PathBuf>> {
     let file_name = safe_file_name(file_name);
     let mut request = SelectedFiles::save_file()
-        .title("Save attachment")
+        .title(title)
         .accept_label("Save")
         .current_name(file_name.as_str());
 
@@ -260,26 +283,20 @@ pub async fn save_file(
         Err(err) => return Err(err.into()),
     };
 
-    let destination = files
+    files
         .uris()
         .first()
         .context("portal returned no save location")
-        .and_then(file_uri_to_path)?;
-
-    tokio::fs::copy(handle.path(), &destination).await?;
-    Ok(Some(destination))
+        .and_then(file_uri_to_path)
+        .map(Some)
 }
 
+/// A new file in the user's downloads.
 #[cfg(not(target_os = "linux"))]
-pub async fn save_file(
-    handle: MediaFileHandle,
-    file_name: &str,
-) -> anyhow::Result<Option<PathBuf>> {
+async fn save_path(_title: &str, file_name: &str) -> anyhow::Result<Option<PathBuf>> {
     let mut destination = dirs::download_dir().context("no download directory")?;
     destination.push(safe_file_name(file_name));
-    let destination = make_unique(destination);
-    tokio::fs::copy(handle.path(), &destination).await?;
-    Ok(Some(destination))
+    Ok(Some(make_unique(destination)))
 }
 
 fn safe_file_name(file_name: &str) -> String {

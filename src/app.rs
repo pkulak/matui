@@ -247,6 +247,19 @@ impl App {
         }
     }
 
+    /// Change the text of this progress popup, showing or waiting.
+    pub fn update_progress(&mut self, id: NoticeId, text: &str) {
+        let popups = self.popup.iter_mut().chain(self.waiting.iter_mut());
+
+        for popup in popups {
+            if let Popup::Progress(progress) = popup
+                && progress.id == id
+            {
+                progress.set_text(text);
+            }
+        }
+    }
+
     /// Handles the tick event of the terminal. Returns true if this tick
     /// should trigger a render.
     pub fn tick(&mut self) -> bool {

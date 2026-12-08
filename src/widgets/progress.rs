@@ -36,6 +36,10 @@ impl Progress {
         ProgressWidget { progress: self }
     }
 
+    pub fn set_text(&mut self, text: &str) {
+        self.text = text.to_string();
+    }
+
     pub fn tick_event(&mut self, timestamp: usize) {
         self.tail = FRAMES[timestamp % FRAMES.len()].to_string();
     }

@@ -129,6 +129,7 @@ then typing the command name (without the colon) into the prompt.
 | :unignore | Stop ignoring a user.                                |
 | :mute   | Mute the current room, in every client, or the current thread until restart. |
 | :unmute | Unmute the current room or thread.                     |
+| :download | Save the current room, threads and all, as a text file; add 12h, 30d, 2w, 1y, or 2026-01-01 to stop there. |
 | v      | View the selected message in the external editor.      |
 | V      | View the current room, with its full member list, in the external editor. |
 | u      | Upload a file with an optional caption.                |

@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Save a room as a text file with `:download`, to read it all in one place or hand it to an agent. Each thread's replies go under the message that started it. Add `12h`, `30d`, `2w`, `1y`, or a date like `2026-01-01` to stop there; without one, it pages back to the room's start. Encrypted messages decrypt with keys from your backup as they come in; any still locked after that say so. Attachments are listed by name but not saved yet.
+
 ## [2.1.0] - 2026-12-02
 
 - List the room's threads with `t`, latest activity first, and open one with Enter. Thread replies don't show in the room's timeline, so this is where to find them. The list doesn't update while it's open.

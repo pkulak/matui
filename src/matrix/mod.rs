@@ -1,3 +1,4 @@
+pub mod download;
 pub mod emoji;
 mod login;
 pub mod mentions;
@@ -134,6 +135,11 @@ impl Matrix {
         ));
 
         notice
+    }
+
+    /// Change the text of a progress popup.
+    pub fn update_progress(&self, notice: &Notice, text: &str) {
+        self.send(MatuiEvent::ProgressUpdated(notice.id(), text.to_string()));
     }
 
     /// A new ID for notices, which are withdrawn when the returned handle
