@@ -57,7 +57,7 @@
               };
             };
             # Won't be found by `openssl-sys` if it's in `nativeBuildInputs`.
-            buildInputs = with pkgs; [ openssl ];
+            buildInputs = with pkgs; [ openssl aws-lc ];
             nativeBuildInputs =
               sharedDeps
               ++ (with pkgs; [
